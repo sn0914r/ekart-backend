@@ -1,78 +1,29 @@
-import mongoose, {
-  type Types,
-  type SortOrder,
-} from "mongoose";
-import OrderModel, {
-  type IOrder,
-  type IOrderItem,
-  type IShippingAddress,
-} from "#db/models/order.model.js";
+import mongoose, { type Types } from "mongoose";
+import OrderModel from "#db/models/order.model.js";
 import ProductModel, { type IProduct } from "#db/models/product.model.js";
 import CartModel, { type ICart } from "#db/models/cart.model.js";
 import {
+  ERROR_CODES,
   ORDER_STATUS,
   PAYMENT_STATUS,
   SHIPPING_STATUS,
   VALID_ORDER_SORT_FIELDS,
 } from "#constants/index.js";
-
-export type OrderWithId = IOrder & { _id: Types.ObjectId | string };
-
-export interface FindOrdersQuery {
-  page?: string | number;
-  limit?: string | number;
-  sort?: string;
-  search?: string;
-  paymentStatus?: string;
-  orderStatus?: string;
-  shippingStatus?: string;
-}
-
-export interface PaginationResult {
-  page: number;
-  limit: number;
-  totalPages: number;
-  totalOrders: number;
-}
-
-export interface CreateOrderData {
-  userId: string;
-  email: string;
-  shippingAddress: IShippingAddress;
-  orderSnapshot: IOrderItem[];
-  subTotal: number;
-}
-
-export interface CancelOrderWithStockRestorationParams {
-  targetPaymentStatus: string;
-  refundData?: {
-    refundId: string;
-    gatewayRefundId?: string | null;
-    amountInRupees: number;
-    status?: string;
-    reason?: string | null;
-    createdAt?: Date;
-  } | null;
-  isPaid: boolean;
-  orderSnapshot: IOrderItem[];
-}
+import { AppError } from "#errors/AppError.js";
+import {
+  buildPaginationMeta,
+  parsePagination,
+} from "#utils/pagination.util.js";
+import { parseSort } from "#utils/sort.util.js";
+import {
+  type OrderWithId,
+  type FindOrdersQuery,
+  type PaginationResult,
+  type CreateOrderData,
+  type CancelOrderWithStockRestorationParams,
+} from "./order.types.js";
 
 export class OrderRepository {
-  private static buildPagination(query: FindOrdersQuery = {}) {
-    let { page = 1, limit = 10 } = query;
-
-    page = typeof page === "string" ? parseInt(page, 10) : page;
-    limit = typeof limit === "string" ? parseInt(limit, 10) : limit;
-
-    if (isNaN(page) || page < 1) page = 1;
-    if (isNaN(limit) || limit < 1) limit = 10;
-
-    limit = Math.min(limit, 50);
-    const skip = (page - 1) * limit;
-
-    return { page, limit, skip };
-  }
-
   private static buildFilter(
     query: FindOrdersQuery = {},
     userId: string | null = null,
@@ -106,7 +57,10 @@ export class OrderRepository {
       filters.paymentStatus = paymentStatus as any;
     }
 
-    if (orderStatus && Object.values(ORDER_STATUS).includes(orderStatus as any)) {
+    if (
+      orderStatus &&
+      Object.values(ORDER_STATUS).includes(orderStatus as any)
+    ) {
       filters.orderStatus = orderStatus as any;
     }
 
@@ -120,36 +74,6 @@ export class OrderRepository {
     return filters;
   }
 
-  private static buildSort(
-    query: FindOrdersQuery = {},
-  ): Record<string, SortOrder> {
-    const { sort = null } = query;
-    const sortOptions: Record<string, SortOrder> = {};
-
-    if (!sort) {
-      return { createdAt: -1 };
-    }
-
-    const sortFields = sort.split(",");
-    const validSortFields = sortFields.filter((field) =>
-      VALID_ORDER_SORT_FIELDS.includes(field.trim() as any),
-    );
-
-    validSortFields.forEach((field) => {
-      const cleanField = field.trim();
-      const isDesc = cleanField.startsWith("-") ? -1 : 1;
-      const fieldName = isDesc === -1 ? cleanField.slice(1) : cleanField;
-
-      sortOptions[fieldName] = isDesc;
-    });
-
-    if (!sortOptions.createdAt) {
-      sortOptions.createdAt = -1;
-    }
-
-    return sortOptions;
-  }
-
   static async findOrders(
     query: FindOrdersQuery = {},
     {
@@ -160,9 +84,9 @@ export class OrderRepository {
       projection?: Record<string, number> | null;
     } = {},
   ): Promise<{ orders: OrderWithId[]; pagination: PaginationResult }> {
-    const { page, limit, skip } = OrderRepository.buildPagination(query);
+    const { page, limit, skip } = parsePagination(query);
     const filter = OrderRepository.buildFilter(query, userId);
-    const sort = OrderRepository.buildSort(query);
+    const sort = parseSort(query.sort, VALID_ORDER_SORT_FIELDS);
 
     const defaultProjection = userId
       ? {
@@ -198,12 +122,12 @@ export class OrderRepository {
 
     return {
       orders,
-      pagination: {
+      pagination: buildPaginationMeta<PaginationResult>(
         page,
         limit,
-        totalPages: Math.ceil(totalOrders / limit) || 1,
         totalOrders,
-      },
+        "totalOrders",
+      ),
     };
   }
 
@@ -212,8 +136,9 @@ export class OrderRepository {
     userId: string | null = null,
     projection: Record<string, number> | null = null,
   ): Promise<OrderWithId | null> {
-    const query: Record<string, any> = orderId.startsWith("EK-")
-      ? { orderId }
+    const isOrderCode = orderId.toUpperCase().startsWith("EK-");
+    const query: Record<string, any> = isOrderCode
+      ? { orderId: orderId.toUpperCase() }
       : { _id: orderId };
     if (userId) {
       query.userId = userId;
@@ -225,6 +150,22 @@ export class OrderRepository {
     }
 
     return await mongoQuery.lean<OrderWithId | null>();
+  }
+
+  static async findOrderByIdOrFail(
+    orderId: string,
+    userId: string | null = null,
+    projection: Record<string, number> | null = null,
+  ): Promise<OrderWithId> {
+    const order = await OrderRepository.findOrderById(
+      orderId,
+      userId,
+      projection,
+    );
+    if (!order) {
+      throw new AppError("Order not found", 404, ERROR_CODES.NOT_FOUND_ERROR);
+    }
+    return order;
   }
 
   static async findCancellableOrder(
@@ -282,6 +223,9 @@ export class OrderRepository {
       orderSnapshot,
     }: CancelOrderWithStockRestorationParams,
   ): Promise<{ cancelledOrder: OrderWithId; updatedProductIds: string[] }> {
+    /**
+     * NOTE: Database transaction ensures order cancellation and stock return happen together.
+     */
     const session = await mongoose.startSession();
     const updatedProductIds: string[] = [];
 
@@ -329,6 +273,9 @@ export class OrderRepository {
         },
       ).lean<OrderWithId | null>();
 
+      /**
+       * NOTE: Only return stock if the order was already paid and confirmed.
+       */
       if (isPaid && orderSnapshot?.length > 0) {
         const bulkOperations = orderSnapshot.map((item) => ({
           updateOne: {

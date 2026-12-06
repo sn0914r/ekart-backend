@@ -1,42 +1,11 @@
+import { InsightsRepository } from "./insights.repository.js";
 import {
-  InsightsRepository,
-  type RecentOrderItem,
-  type LowStockProduct,
-  type MonthlyRevenueItem,
-  type OrderStatusDistributionItem,
-  type TopProductItem,
-} from "./insights.repository.js";
-
-export interface DashboardOverview {
-  stats: {
-    totalRevenue: number;
-    totalOrders: number;
-    pendingOrders: number;
-    lowStockCount: number;
-  };
-  recentOrders: RecentOrderItem[];
-  lowStockItems: LowStockProduct[];
-  recentActivity: Array<{
-    _id: any;
-    orderStatus?: string;
-    paymentStatus?: string;
-    createdAt?: Date;
-    subTotal?: number;
-  }>;
-}
-
-export interface AnalyticsReport {
-  monthlyRevenue: MonthlyRevenueItem[];
-  orderStatusDistribution: OrderStatusDistributionItem[];
-  topProducts: TopProductItem[];
-  metrics: {
-    totalRevenue: number;
-    totalPaidOrders: number;
-    averageOrderValue: number;
-  };
-}
+  type DashboardOverview,
+  type AnalyticsReport,
+} from "./insights.types.js";
 
 export class InsightsService {
+  /** Loads the store dashboard overview by fetching stats and orders in parallel. */
   static async adminGetDashboardOverview(): Promise<DashboardOverview> {
     const [
       totalRevenue,
@@ -54,7 +23,6 @@ export class InsightsService {
       InsightsRepository.getLowStockProducts(10, 5),
     ]);
 
-    // INFO: Deriving recent activity from recent orders (first 5) without extra DB round-trip
     const recentActivity = recentOrders.slice(0, 5).map((order) => ({
       _id: order._id,
       orderStatus: order.orderStatus,
@@ -95,7 +63,9 @@ export class InsightsService {
     );
 
     const averageOrderValue =
-      totalPaidOrders > 0 ? totalRevenue / totalPaidOrders : 0;
+      totalPaidOrders > 0
+        ? Math.round((totalRevenue / totalPaidOrders) * 100) / 100
+        : 0;
 
     return {
       monthlyRevenue,
@@ -109,4 +79,3 @@ export class InsightsService {
     };
   }
 }
-

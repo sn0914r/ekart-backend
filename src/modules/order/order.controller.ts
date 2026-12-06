@@ -1,158 +1,114 @@
 import type { Request, Response } from "express";
-import { OrderService } from "./order.service.js";
+import { ApiResponse } from "#utils/apiResponse.util.js";
+import { getIdParam } from "#utils/param.util.js";
+import { OrderCustomerService } from "./order-customer.service.js";
+import { OrderAdminService } from "./order-admin.service.js";
 
 export class OrderController {
-  /**
-   * @route POST /orders
-   * @access Private
-   */
   static async createOrder(req: Request, res: Response): Promise<Response> {
     const { userId, email } = req.user!;
     const { shippingAddress } = req.body;
 
-    const orderDetails = await OrderService.createOrder({
+    const orderDetails = await OrderCustomerService.createOrder({
       userId,
       email: email || "",
       shippingAddress,
     });
 
-    return res.status(201).json({
-      success: true,
-      message: "Order created successfully",
-      data: orderDetails,
-    });
+    return ApiResponse.created(res, "Order created successfully", orderDetails);
   }
 
-  /**
-   * @route GET /orders
-   * @access Private
-   */
   static async getUserOrders(req: Request, res: Response): Promise<Response> {
     const { userId } = req.user!;
-    const { orders, pagination } = await OrderService.getUserOrders(
+    const { orders, pagination } = await OrderCustomerService.getUserOrders(
       userId,
       req.query,
     );
 
-    return res.status(200).json({
-      success: true,
-      message: "Orders fetched successfully",
-      data: orders,
+    return ApiResponse.paginated(
+      res,
+      "Orders fetched successfully",
+      orders,
       pagination,
-    });
+    );
   }
 
-  /**
-   * @route GET /orders/:id
-   * @access Private
-   */
   static async getUserOrderById(
     req: Request,
     res: Response,
   ): Promise<Response> {
-    const orderId = req.params.id as string;
+    const id = getIdParam(req);
     const { userId } = req.user!;
 
-    const order = await OrderService.getUserOrderById(userId, orderId);
+    const order = await OrderCustomerService.getUserOrderById(userId, id);
 
-    return res.status(200).json({
-      success: true,
-      message: "Order fetched successfully",
-      data: order,
-    });
+    return ApiResponse.success(res, "Order fetched successfully", order);
   }
 
-  /**
-   * @route PATCH /orders/:id
-   * @access Private
-   */
   static async cancelOrder(req: Request, res: Response): Promise<Response> {
-    const orderId = req.params.id as string;
+    const id = getIdParam(req);
     const { userId } = req.user!;
 
-    const order = await OrderService.cancelOrder(userId, orderId);
+    const order = await OrderCustomerService.cancelOrder(userId, id);
 
-    return res.status(200).json({
-      success: true,
-      message: "Order updated successfully",
-      data: order,
-    });
+    return ApiResponse.success(res, "Order updated successfully", order);
   }
 
-  /**
-   * @route GET /orders/:id/refunds
-   * @access Private
-   */
   static async getOrderRefunds(req: Request, res: Response): Promise<Response> {
-    const orderId = req.params.id as string;
+    const id = getIdParam(req);
     const user = req.user!;
 
-    const refundDetails = await OrderService.getOrderRefunds(orderId, user);
+    const refundDetails = await OrderCustomerService.getOrderRefunds(id, user);
 
-    return res.status(200).json({
-      success: true,
-      message: "Order refunds fetched successfully",
-      data: refundDetails,
-    });
+    return ApiResponse.success(
+      res,
+      "Order refunds fetched successfully",
+      refundDetails,
+    );
   }
 
-  /**
-   * @route GET /admin/orders
-   * @access Private
-   */
   static async adminGetOrders(req: Request, res: Response): Promise<Response> {
-    const { orders, pagination } = await OrderService.adminGetOrders(req.query);
+    const { orders, pagination } = await OrderAdminService.adminGetOrders(
+      req.query,
+    );
 
-    return res.status(200).json({
-      success: true,
-      message: "Orders fetched successfully",
-      data: orders,
+    return ApiResponse.paginated(
+      res,
+      "Orders fetched successfully",
+      orders,
       pagination,
-    });
+    );
   }
 
-  /**
-   * @route GET /admin/orders/:id
-   * @access Private
-   */
   static async adminGetOrderById(
     req: Request,
     res: Response,
   ): Promise<Response> {
-    const orderId = req.params.id as string;
+    const id = getIdParam(req);
 
-    const order = await OrderService.adminGetOrderById(orderId);
+    const order = await OrderAdminService.adminGetOrderById(id);
 
-    return res.status(200).json({
-      success: true,
-      message: "Order fetched successfully",
-      data: order,
-    });
+    return ApiResponse.success(res, "Order fetched successfully", order);
   }
 
-  /**
-   * @route PATCH /admin/orders/:id
-   * @access Private
-   */
   static async adminUpdateShippingStatus(
     req: Request,
     res: Response,
   ): Promise<Response> {
-    const orderId = req.params.id as string;
+    const id = getIdParam(req);
     const { userId } = req.user!;
     const { shippingStatus } = req.body;
 
-    const updatedOrder = await OrderService.adminUpdateShippingStatus(
-      orderId,
+    const updatedOrder = await OrderAdminService.adminUpdateShippingStatus(
+      id,
       userId,
       shippingStatus,
     );
 
-    return res.status(200).json({
-      success: true,
-      message: "Order updated successfully",
-      data: updatedOrder,
-    });
+    return ApiResponse.success(
+      res,
+      "Order shipping status updated successfully",
+      updatedOrder,
+    );
   }
 }
-

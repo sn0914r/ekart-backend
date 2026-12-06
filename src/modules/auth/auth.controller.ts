@@ -1,6 +1,13 @@
-import { type Request, type Response } from "express";
+import { type CookieOptions, type Request, type Response } from "express";
 import { configs } from "#configs/index.js";
+import { ApiResponse } from "#utils/apiResponse.util.js";
 import { AuthService } from "./auth.service.js";
+
+const REFRESH_COOKIE_OPTIONS: CookieOptions = {
+  httpOnly: true,
+  secure: configs.node_env === "production",
+  sameSite: configs.node_env === "production" ? "none" : "lax",
+};
 
 export class AuthController {
   static async register(req: Request, res: Response): Promise<Response> {
@@ -8,19 +15,11 @@ export class AuthController {
     const { accessToken, refreshToken, userId } =
       await AuthService.registerUser(name, email, password);
 
-    res.cookie("refreshToken", refreshToken, {
-      httpOnly: true,
-      secure: configs.node_env === "production",
-      sameSite: configs.node_env === "production" ? "none" : "lax",
-    });
+    res.cookie("refreshToken", refreshToken, REFRESH_COOKIE_OPTIONS);
 
-    return res.status(201).json({
-      success: true,
-      message: "Account created successfully",
-      data: {
-        user: { userId, name, email },
-        accessToken,
-      },
+    return ApiResponse.created(res, "Account created successfully", {
+      user: { userId, name, email },
+      accessToken,
     });
   }
 
@@ -29,19 +28,11 @@ export class AuthController {
     const { accessToken, refreshToken, userId, name } =
       await AuthService.loginUser(email, password);
 
-    res.cookie("refreshToken", refreshToken, {
-      httpOnly: true,
-      secure: configs.node_env === "production",
-      sameSite: configs.node_env === "production" ? "none" : "lax",
-    });
+    res.cookie("refreshToken", refreshToken, REFRESH_COOKIE_OPTIONS);
 
-    return res.status(200).json({
-      success: true,
-      message: "Login successful",
-      data: {
-        user: { userId, name, email },
-        accessToken,
-      },
+    return ApiResponse.success(res, "Login successful", {
+      user: { userId, name, email },
+      accessToken,
     });
   }
 
@@ -50,16 +41,10 @@ export class AuthController {
     const { accessToken, refreshToken: newRefreshToken } =
       await AuthService.refreshAccessToken(refreshTokenString);
 
-    res.cookie("refreshToken", newRefreshToken, {
-      httpOnly: true,
-      secure: configs.node_env === "production",
-      sameSite: configs.node_env === "production" ? "none" : "lax",
-    });
+    res.cookie("refreshToken", newRefreshToken, REFRESH_COOKIE_OPTIONS);
 
-    return res.status(200).json({
-      success: true,
-      message: "Token refreshed successfully",
-      data: { accessToken },
+    return ApiResponse.success(res, "Token refreshed successfully", {
+      accessToken,
     });
   }
 
@@ -67,21 +52,15 @@ export class AuthController {
     const refreshToken = req.cookies?.refreshToken;
     await AuthService.logoutUser(refreshToken);
 
-    res.clearCookie("refreshToken");
-    return res.status(200).json({
-      success: true,
-      message: "User logged out successfully",
-    });
+    res.clearCookie("refreshToken", REFRESH_COOKIE_OPTIONS);
+    return ApiResponse.success(res, "User logged out successfully");
   }
 
   static async forgotPassword(req: Request, res: Response): Promise<Response> {
     const { email } = req.body;
     await AuthService.forgotPassword(email);
 
-    return res.status(200).json({
-      success: true,
-      message: `Password reset link is sent to ${email}`,
-    });
+    return ApiResponse.success(res, `Password reset link is sent to ${email}`);
   }
 
   static async resetPassword(req: Request, res: Response): Promise<Response> {
@@ -89,9 +68,9 @@ export class AuthController {
     const { newPassword } = req.body;
     await AuthService.resetPassword(token, newPassword);
 
-    return res.status(200).json({
-      success: true,
-      message: "Password Reset successfull, Please Login with new Password",
-    });
+    return ApiResponse.success(
+      res,
+      "Password reset successful. Please login with your new password",
+    );
   }
 }

@@ -3,19 +3,20 @@ import { authenticate, requireRole } from "#middlewares/auth.middleware.js";
 import { USER_ROLES } from "#constants/index.js";
 import { InsightsController } from "./insights.controller.js";
 
-export const insightsRouter = Router();
+export const insightsRouter: Router = Router();
+
+const adminReadOnly = [
+  authenticate,
+  requireRole([USER_ROLES.ADMIN, USER_ROLES.DEMO_ADMIN]),
+];
 
 insightsRouter.get(
   "/admin/dashboard",
-  authenticate,
-  requireRole([USER_ROLES.ADMIN, USER_ROLES.DEMO_ADMIN]),
-  InsightsController.adminGetDashboard,
+  ...adminReadOnly,
+  InsightsController.adminGetDashboardOverview,
 );
-
 insightsRouter.get(
   "/admin/analytics",
-  authenticate,
-  requireRole([USER_ROLES.ADMIN, USER_ROLES.DEMO_ADMIN]),
-  InsightsController.adminGetAnalytics,
+  ...adminReadOnly,
+  InsightsController.adminGetAnalyticsReport,
 );
-

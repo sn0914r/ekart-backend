@@ -1,29 +1,20 @@
 import { nanoid } from "nanoid";
-import { ERROR_CODES, PAYMENT_STATUS } from "#constants/index.js";
+import { AUDIT_ACTORS, ERROR_CODES, PAYMENT_STATUS } from "#constants/index.js";
 import { AppError } from "#errors/AppError.js";
 import { PaymentOrchestratorProvider } from "#providers/paymentOrchestrator.provider.js";
 import { redisClient } from "#clients/redis.js";
 import { emailQueue } from "#queues/email.queue.js";
 import { logger } from "#utils/logger.js";
 import { PaymentRepository } from "./payment.repository.js";
-
-export interface InitiatePaymentParams {
-  orderId: string;
-  userId: string;
-  method?: string;
-}
-
-export interface PaymentWebhookPayload {
-  orderId: string;
-  status: string;
-  paymentId: string;
-  gateway: string;
-  method?: string;
-  [key: string]: any;
-}
+import { PaymentMapper } from "./payment.mapper.js";
+import {
+  type InitiatePaymentParams,
+  type PaymentWebhookPayload,
+} from "./payment.types.js";
 
 export class PaymentService {
-  static async initiatePayment({
+  /** Creates a payment session with the gateway and saves its tracking ID on the order. */
+  static async createPaymentOrder({
     orderId,
     userId,
     method,
@@ -73,28 +64,21 @@ export class PaymentService {
     logger.info("PAYMENT INITIATED");
     logger.info(JSON.stringify(paymentDetails));
 
-    const resolvedKey = paymentDetails.keyId || paymentDetails.key;
-
-    return {
-      ...paymentDetails,
-      key: resolvedKey,
-      keyId: resolvedKey,
-      razorpayKeyId: resolvedKey,
-    };
+    return PaymentMapper.toClientPaymentDetails(paymentDetails);
   }
 
-  static async verifyPaymentWebhook(
+  /** Processes gateway webhook events to confirm paid orders or record payment failures. */
+  static async processPaymentWebhook(
     payload: PaymentWebhookPayload,
   ): Promise<void> {
     const order = await PaymentRepository.findOrderById(payload.orderId);
 
+    // Stop early if order does not exist or was already confirmed and paid.
     if (!order || order.paymentStatus === PAYMENT_STATUS.PAID) {
       return;
     }
 
-    const orderPaymentStatus = PaymentService.mapPoeStatusToEkartStatus(
-      payload.status,
-    );
+    const orderPaymentStatus = PaymentMapper.toPaymentStatus(payload.status);
 
     if (payload.status === "success") {
       const { updatedProductIds } =
@@ -103,25 +87,30 @@ export class PaymentService {
           paymentId: payload.paymentId,
           gateway: payload.gateway,
           method: payload.method,
-          userId: order.userId || "",
+          userId: AUDIT_ACTORS.SYSTEM,
         });
 
+      // NOTE: Clear cached products so updated stock numbers show immediately in store.
       await Promise.all(
         updatedProductIds.map((productId) =>
-          redisClient.del(`product:${productId}`),
+          redisClient.del(`product:${productId}`).catch(() => {}),
         ),
       );
 
       if (order.email) {
-        await emailQueue.add("order-confirmation-email", {
-          template: "order-confirmation",
-          to: order.email,
-          subject: "Order Confirmed",
-          payload: {
-            orderId: order.orderId,
-            totalAmount: order.subTotal,
-          },
-        });
+        emailQueue
+          .add("order-confirmation-email", {
+            template: "order-confirmation",
+            to: order.email,
+            subject: "Order Confirmed",
+            payload: {
+              orderId: order.orderId,
+              totalAmount: order.subTotal,
+            },
+          })
+          .catch((error) => {
+            logger.error("Failed to enqueue order confirmation email:", error);
+          });
       }
     } else {
       await PaymentRepository.updatePaymentStatus(order._id, {
@@ -129,26 +118,8 @@ export class PaymentService {
         paymentId: payload.paymentId,
         gateway: payload.gateway,
         method: payload.method,
-        userId: order.userId || "",
+        userId: AUDIT_ACTORS.SYSTEM,
       });
-    }
-  }
-
-  private static mapPoeStatusToEkartStatus(poeStatus: string): string {
-    switch (poeStatus) {
-      case "initiated":
-      case "processing":
-        return PAYMENT_STATUS.PENDING;
-      case "success":
-        return PAYMENT_STATUS.PAID;
-      case "failed":
-        return PAYMENT_STATUS.FAILED;
-      case "partially_refunded":
-        return PAYMENT_STATUS.PARTIALLY_REFUNDED;
-      case "refunded":
-        return PAYMENT_STATUS.REFUNDED;
-      default:
-        return PAYMENT_STATUS.PENDING;
     }
   }
 }

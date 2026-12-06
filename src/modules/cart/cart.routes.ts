@@ -4,55 +4,43 @@ import { validate } from "#middlewares/validation.middleware.js";
 import { USER_ROLES } from "#constants/index.js";
 import { CartController } from "./cart.controller.js";
 import {
-  AddToCartSchema,
-  CartItemProductIdSchema,
-  RemoveCartItemParamSchema,
+  addToCartSchema,
+  cartItemProductIdSchema,
+  removeCartItemParamSchema,
 } from "./cart.schema.js";
 
 export const cartRouter: Router = Router();
 
-cartRouter.get(
-  "/cart",
-  authenticate,
-  requireRole([USER_ROLES.USER]),
-  CartController.getCart,
-);
+const userAuth = [authenticate, requireRole([USER_ROLES.USER])];
+
+cartRouter.get("/cart", ...userAuth, CartController.getCart);
 
 cartRouter.post(
   "/cart/add",
-  authenticate,
-  requireRole([USER_ROLES.USER]),
-  validate(AddToCartSchema),
+  ...userAuth,
+  validate(addToCartSchema),
   CartController.addProductToCart,
 );
 
 cartRouter.patch(
   "/cart/increase",
-  authenticate,
-  requireRole([USER_ROLES.USER]),
-  validate(CartItemProductIdSchema),
+  ...userAuth,
+  validate(cartItemProductIdSchema),
   CartController.increaseProductQuantity,
 );
 
 cartRouter.patch(
   "/cart/decrease",
-  authenticate,
-  requireRole([USER_ROLES.USER]),
-  validate(CartItemProductIdSchema),
+  ...userAuth,
+  validate(cartItemProductIdSchema),
   CartController.decreaseProductQuantity,
 );
 
 cartRouter.delete(
   "/cart/remove/:id",
-  authenticate,
-  requireRole([USER_ROLES.USER]),
-  validate(RemoveCartItemParamSchema, "params"),
+  ...userAuth,
+  validate(removeCartItemParamSchema, "params"),
   CartController.removeProductFromCart,
 );
 
-cartRouter.delete(
-  "/cart/clear",
-  authenticate,
-  requireRole([USER_ROLES.USER]),
-  CartController.clearCart,
-);
+cartRouter.delete("/cart/clear", ...userAuth, CartController.clearCart);

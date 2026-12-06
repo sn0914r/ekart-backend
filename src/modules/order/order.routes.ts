@@ -10,9 +10,8 @@ import {
   orderIdParamSchema,
 } from "./order.schema.js";
 
-export const orderRouter = Router();
+export const orderRouter: Router = Router();
 
-// User Order Routes
 orderRouter.get(
   "/orders",
   authenticate,
@@ -53,7 +52,6 @@ orderRouter.patch(
   OrderController.cancelOrder,
 );
 
-// Admin Order Routes
 orderRouter.get(
   "/admin/orders",
   authenticate,
@@ -77,4 +75,3 @@ orderRouter.patch(
   validate(updateShippingStatusSchema),
   OrderController.adminUpdateShippingStatus,
 );
-

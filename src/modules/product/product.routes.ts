@@ -14,7 +14,10 @@ import {
 
 export const productsRouter: Router = Router();
 
-// Customer Catalog Routes
+const validateProductId = validate(productIdParamSchema, "params");
+const adminReadOnly = requireRole([USER_ROLES.ADMIN, USER_ROLES.DEMO_ADMIN]);
+const adminWriteOnly = requireRole([USER_ROLES.ADMIN]);
+
 productsRouter.get("/products", ProductController.getActiveProducts);
 
 productsRouter.get("/products/meta", ProductController.getProductMeta);
@@ -27,30 +30,29 @@ productsRouter.get(
 
 productsRouter.get(
   "/products/:id",
-  validate(productIdParamSchema, "params"),
+  validateProductId,
   ProductController.getActiveProductDetails,
 );
 
-// Admin Management Routes
 productsRouter.get(
   "/admin/products",
   authenticate,
-  requireRole([USER_ROLES.ADMIN, USER_ROLES.DEMO_ADMIN]),
+  adminReadOnly,
   ProductController.adminGetProductsList,
 );
 
 productsRouter.get(
   "/admin/products/:id",
   authenticate,
-  requireRole([USER_ROLES.ADMIN, USER_ROLES.DEMO_ADMIN]),
-  validate(productIdParamSchema, "params"),
+  adminReadOnly,
+  validateProductId,
   ProductController.adminGetProductById,
 );
 
 productsRouter.post(
   "/admin/products",
   authenticate,
-  requireRole([USER_ROLES.ADMIN]),
+  adminWriteOnly,
   upload,
   validateFile,
   parseJsonFields("data"),
@@ -61,8 +63,8 @@ productsRouter.post(
 productsRouter.patch(
   "/admin/products/:id",
   authenticate,
-  requireRole([USER_ROLES.ADMIN]),
-  validate(productIdParamSchema, "params"),
+  adminWriteOnly,
+  validateProductId,
   validate(updateProductSchema),
   ProductController.adminUpdateProduct,
 );
@@ -70,7 +72,7 @@ productsRouter.patch(
 productsRouter.delete(
   "/admin/products/:id",
   authenticate,
-  requireRole([USER_ROLES.ADMIN]),
-  validate(productIdParamSchema, "params"),
+  adminWriteOnly,
+  validateProductId,
   ProductController.adminDeleteProduct,
 );

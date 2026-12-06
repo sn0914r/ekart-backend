@@ -5,6 +5,9 @@ import { AppError } from "#errors/AppError.js";
 import { logger } from "#utils/logger.js";
 import { USER_ROLES, ERROR_CODES } from "#constants/index.js";
 
+/**
+ * Checks the Bearer token in the request header and loads the user into req.user.
+ */
 export const authenticate = async (
   req: Request,
   _res: Response,
@@ -24,14 +27,16 @@ export const authenticate = async (
     const decodedToken = jwt.verify(
       token,
       configs.auth_jwt.accessSecret,
-    ) as any;
+    ) as NonNullable<Request["user"]>;
     req.user = decodedToken;
     next();
-  } catch (error: any) {
-    logger.error(`JWT Verification failed: ${error.message}`);
+  } catch (error: unknown) {
+    const errorMessage =
+      error instanceof Error ? error.message : "Unknown error";
+    logger.error(`JWT Verification failed: ${errorMessage}`);
 
     throw new AppError(
-      error.message === "jwt expired"
+      errorMessage === "jwt expired"
         ? "Session expired"
         : "Invalid authentication token",
       401,
@@ -40,6 +45,9 @@ export const authenticate = async (
   }
 };
 
+/**
+ * Checks if the logged-in user has permission for this endpoint.
+ */
 export const requireRole = (allowedRoles: string[] = []) => {
   return (req: Request, _res: Response, next: NextFunction): void => {
     if (!req.user || !allowedRoles.includes(req.user.role)) {

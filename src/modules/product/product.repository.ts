@@ -6,39 +6,24 @@ import {
   PRODUCT_ACTIVE_STATUS,
 } from "#constants/index.js";
 import { type Types } from "mongoose";
+import { parsePagination } from "#utils/pagination.util.js";
+import { parseSort } from "#utils/sort.util.js";
+import {
+  type ProductColorVariant,
+  type ProductQueryOptions,
+  type ProductWithId,
+} from "./product.types.js";
 
-export interface ProductQueryOptions {
-  page?: string | number;
-  limit?: string | number;
-  minPrice?: string | number;
-  maxPrice?: string | number;
-  search?: string;
-  category?: string;
-  status?: string;
-  stockStatus?: string;
-  sort?: string;
-}
+const PRODUCT_SORT_PRESETS: Record<string, Record<string, 1 | -1>> = {
+  [PRODUCT_SORT_OPTIONS.PRICE_ASC]: { price: 1, createdAt: -1 },
+  [PRODUCT_SORT_OPTIONS.PRICE_DESC]: { price: -1, createdAt: -1 },
+  [PRODUCT_SORT_OPTIONS.NEWEST]: { createdAt: -1 },
+};
 
 export class ProductRepository {
-  private static buildPagination(query: ProductQueryOptions = {}): {
-    page: number;
-    limit: number;
-    skip: number;
-  } {
-    const { page = 1, limit = 10 } = query;
-
-    let pageNum = parseInt(String(page), 10);
-    let limitNum = parseInt(String(limit), 10);
-
-    if (isNaN(pageNum) || pageNum < 1) pageNum = 1;
-    if (isNaN(limitNum) || limitNum < 1) limitNum = 10;
-
-    limitNum = Math.min(limitNum, 50);
-    const skip = (pageNum - 1) * limitNum;
-
-    return { page: pageNum, limit: limitNum, skip };
-  }
-
+  /**
+   * Builds MongoDB filter conditions from query options.
+   */
   private static buildFilter(
     query: ProductQueryOptions = {},
     { activeOnly = false } = {},
@@ -56,19 +41,17 @@ export class ProductRepository {
 
     if (activeOnly) {
       filters.isActive = true;
-    } else if (
-      status &&
-      Object.keys(PRODUCT_ACTIVE_STATUS).includes(status as any)
-    ) {
+    } else if (status && status in PRODUCT_ACTIVE_STATUS) {
       filters.isActive =
         PRODUCT_ACTIVE_STATUS[status as keyof typeof PRODUCT_ACTIVE_STATUS];
     }
 
     if (search && search.trim()) {
       const trimmed = search.trim();
+      const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       filters.$or = [
-        { name: { $regex: trimmed, $options: "i" } },
-        { category: { $regex: trimmed, $options: "i" } },
+        { name: { $regex: escaped, $options: "i" } },
+        { category: { $regex: escaped, $options: "i" } },
       ];
     }
 
@@ -95,42 +78,6 @@ export class ProductRepository {
     return filters;
   }
 
-  private static buildSort(
-    query: ProductQueryOptions = {},
-  ): Record<string, 1 | -1> {
-    const { sort = null } = query;
-    const sortOptions: Record<string, 1 | -1> = {};
-
-    if (!sort) {
-      return { createdAt: -1 };
-    }
-
-    if (sort === PRODUCT_SORT_OPTIONS.PRICE_ASC)
-      return { price: 1, createdAt: -1 };
-    if (sort === PRODUCT_SORT_OPTIONS.PRICE_DESC)
-      return { price: -1, createdAt: -1 };
-    if (sort === PRODUCT_SORT_OPTIONS.NEWEST) return { createdAt: -1 };
-
-    const sortedFields = sort.split(",");
-    const filteredSortFields = sortedFields.filter((e) =>
-      VALID_PRODUCT_SORT_FIELDS.includes(e.trim() as any),
-    );
-
-    filteredSortFields.forEach((field) => {
-      const cleanField = field.trim();
-      const isDesc = cleanField.startsWith("-") ? -1 : 1;
-      const fieldName = isDesc === -1 ? cleanField.slice(1) : cleanField;
-
-      sortOptions[fieldName] = isDesc;
-    });
-
-    if (!sortOptions.createdAt) {
-      sortOptions.createdAt = -1;
-    }
-
-    return sortOptions;
-  }
-
   static async findPaginatedProducts(
     query: ProductQueryOptions = {},
     {
@@ -138,14 +85,16 @@ export class ProductRepository {
       projection = null,
     }: { activeOnly?: boolean; projection?: any } = {},
   ): Promise<{
-    products: any[];
+    products: ProductWithId[];
     total: number;
     page: number;
     limit: number;
   }> {
     const filter = ProductRepository.buildFilter(query, { activeOnly });
-    const sort = ProductRepository.buildSort(query);
-    const { skip, limit, page } = ProductRepository.buildPagination(query);
+    const sort = parseSort(query.sort, VALID_PRODUCT_SORT_FIELDS, {
+      presets: PRODUCT_SORT_PRESETS,
+    });
+    const { skip, limit, page } = parsePagination(query);
 
     const defaultProjection = activeOnly
       ? {
@@ -178,42 +127,44 @@ export class ProductRepository {
       ProductModel.countDocuments(filter),
     ]);
 
-    return { products, total, page, limit };
+    return { products: products as ProductWithId[], total, page, limit };
   }
 
   static async findProductById(
     id: string | Types.ObjectId,
     projection: any = null,
-  ): Promise<(IProduct & { _id: Types.ObjectId }) | null> {
+  ): Promise<ProductWithId | null> {
     let query = ProductModel.findById(id);
     if (projection) {
       query = query.select(projection);
     }
-    return (await query.lean()) as any;
+    return (await query.lean()) as ProductWithId | null;
   }
 
   static async createProduct(
     productData: Partial<IProduct>,
-  ): Promise<IProduct & { _id: Types.ObjectId }> {
+  ): Promise<ProductWithId> {
     const product = await ProductModel.create(productData);
-    return product.toObject() as any;
+    return product.toObject() as ProductWithId;
   }
 
   static async updateProductById(
     id: string | Types.ObjectId,
     updates: Partial<IProduct>,
-  ): Promise<(IProduct & { _id: Types.ObjectId }) | null> {
+  ): Promise<ProductWithId | null> {
     return (await ProductModel.findOneAndUpdate(
       { _id: id },
       { $set: updates },
       { returnDocument: "after", runValidators: true },
-    ).lean()) as any;
+    ).lean()) as ProductWithId | null;
   }
 
   static async deleteProductById(
     id: string | Types.ObjectId,
-  ): Promise<(IProduct & { _id: Types.ObjectId }) | null> {
-    return (await ProductModel.findOneAndDelete({ _id: id }).lean()) as any;
+  ): Promise<ProductWithId | null> {
+    return (await ProductModel.findOneAndDelete({
+      _id: id,
+    }).lean()) as ProductWithId | null;
   }
 
   static async findDistinctCategories(
@@ -222,6 +173,9 @@ export class ProductRepository {
     return (await ProductModel.distinct("category", filter)) as string[];
   }
 
+  /**
+   * NOTE: Returns zero defaults if no matching active products exist.
+   */
   static async getPriceRange(
     filter: Record<string, any> = { isActive: true },
   ): Promise<{ min: number; max: number }> {
@@ -244,13 +198,13 @@ export class ProductRepository {
 
   static async findColorVariantsByProductName(
     name: string,
-  ): Promise<Array<{ _id: Types.ObjectId | string; color: string }>> {
+  ): Promise<ProductColorVariant[]> {
     return (await ProductModel.find(
       { name, isActive: true },
       {
         _id: 1,
         color: "$attributes.color",
       },
-    ).lean()) as any;
+    ).lean()) as unknown as ProductColorVariant[];
   }
 }

@@ -6,37 +6,30 @@ import { WishlistController } from "./wishlist.controller.js";
 import {
   addWishlistItemSchema,
   wishlistItemParamSchema,
-} from "./wishlist.schemas.js";
+} from "./wishlist.schema.js";
 
-export const wishlistRouter = Router();
+export const wishlistRouter: Router = Router();
 
-wishlistRouter.get(
-  "/wishlist",
-  authenticate,
-  requireRole([USER_ROLES.USER]),
-  WishlistController.getWishlist,
-);
+const userAuth = [authenticate, requireRole([USER_ROLES.USER])];
+
+wishlistRouter.get("/wishlist", ...userAuth, WishlistController.getWishlist);
 
 wishlistRouter.post(
   "/wishlist",
-  authenticate,
-  requireRole([USER_ROLES.USER]),
+  ...userAuth,
   validate(addWishlistItemSchema, "body"),
   WishlistController.addProductToWishlist,
 );
 
 wishlistRouter.delete(
   "/wishlist/:productId",
-  authenticate,
-  requireRole([USER_ROLES.USER]),
+  ...userAuth,
   validate(wishlistItemParamSchema, "params"),
   WishlistController.removeProductFromWishlist,
 );
 
 wishlistRouter.delete(
   "/wishlist",
-  authenticate,
-  requireRole([USER_ROLES.USER]),
+  ...userAuth,
   WishlistController.clearWishlist,
 );
-

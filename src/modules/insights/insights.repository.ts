@@ -1,46 +1,13 @@
 import OrderModel from "#db/models/order.model.js";
 import ProductModel from "#db/models/product.model.js";
 import { PAYMENT_STATUS, ORDER_STATUS } from "#constants/index.js";
-import type { Types } from "mongoose";
-
-export interface RecentOrderItem {
-  _id: Types.ObjectId | string;
-  email?: string;
-  subTotal?: number;
-  orderStatus?: string;
-  paymentStatus?: string;
-  createdAt?: Date;
-}
-
-export interface LowStockProduct {
-  _id: Types.ObjectId | string;
-  name: string;
-  stock: number;
-  category: string;
-  images?: string[];
-}
-
-export interface MonthlyRevenueItem {
-  _id: {
-    month: number;
-    year: number;
-  };
-  revenue: number;
-  count: number;
-}
-
-export interface OrderStatusDistributionItem {
-  _id: string;
-  count: number;
-}
-
-export interface TopProductItem {
-  _id: Types.ObjectId | string;
-  revenue: number;
-  totalSold: number;
-  productName?: string;
-  image?: string;
-}
+import {
+  type RecentOrderItem,
+  type LowStockProduct,
+  type MonthlyRevenueItem,
+  type OrderStatusDistributionItem,
+  type TopProductItem,
+} from "./insights.types.js";
 
 export class InsightsRepository {
   static async getTotalPaidRevenue(): Promise<number> {
@@ -180,4 +147,3 @@ export class InsightsRepository {
     ]);
   }
 }
-

@@ -59,4 +59,3 @@ export class WishlistRepository {
     return result.deletedCount > 0;
   }
 }
-

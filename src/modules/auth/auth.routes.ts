@@ -8,6 +8,7 @@ import {
   loginUserSchema,
   refreshTokenSchema,
   registerUserSchema,
+  resetPasswordQuerySchema,
   resetPasswordSchema,
 } from "./auth.schema.js";
 
@@ -51,6 +52,7 @@ authRouter.post(
 
 authRouter.post(
   "/auth/reset-password",
-  validate(resetPasswordSchema),
+  validate(resetPasswordQuerySchema, "query"),
+  validate(resetPasswordSchema, "body"),
   AuthController.resetPassword,
 );

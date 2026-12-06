@@ -1,11 +1,15 @@
 import joi from "joi";
 
-export const orderIdSchema = joi.object({
-  orderId: joi.string().hex().length(24).required(),
+export const createPaymentOrderSchema = joi.object({
+  orderId: joi
+    .alternatives()
+    .try(
+      joi.string().trim().hex().length(24),
+      joi
+        .string()
+        .trim()
+        .pattern(/^EK-[A-Z0-9]{6}$/i),
+    )
+    .required(),
+  method: joi.string().trim().lowercase().min(2).max(30).optional(),
 });
-
-export const initiatePaymentSchema = joi.object({
-  orderId: joi.string().hex().length(24).required(),
-  method: joi.string().optional(),
-});
-

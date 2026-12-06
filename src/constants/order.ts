@@ -111,3 +111,11 @@ export const VALID_ORDER_SORT_FIELDS = [
   "-orderStatus",
   "-createdAt",
 ] as const;
+
+export const AUDIT_ACTORS = {
+  SYSTEM: "SYSTEM",
+  USER: "USER",
+  ADMIN: "ADMIN",
+} as const;
+
+export type AuditActor = (typeof AUDIT_ACTORS)[keyof typeof AUDIT_ACTORS];

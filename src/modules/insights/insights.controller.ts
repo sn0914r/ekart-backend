@@ -1,39 +1,31 @@
 import type { Request, Response } from "express";
+import { ApiResponse } from "#utils/apiResponse.util.js";
 import { InsightsService } from "./insights.service.js";
 
 export class InsightsController {
-  /**
-   * @route GET /admin/dashboard
-   * @access Private (Admin)
-   */
-  static async adminGetDashboard(
+  static async adminGetDashboardOverview(
     _req: Request,
     res: Response,
   ): Promise<Response> {
-    const report = await InsightsService.adminGetDashboardOverview();
+    const overview = await InsightsService.adminGetDashboardOverview();
 
-    return res.status(200).json({
-      success: true,
-      message: "Dashboard data fetched successfully",
-      data: report,
-    });
+    return ApiResponse.success(
+      res,
+      "Dashboard data fetched successfully",
+      overview,
+    );
   }
 
-  /**
-   * @route GET /admin/analytics
-   * @access Private (Admin)
-   */
-  static async adminGetAnalytics(
+  static async adminGetAnalyticsReport(
     _req: Request,
     res: Response,
   ): Promise<Response> {
     const report = await InsightsService.adminGetAnalyticsReport();
 
-    return res.status(200).json({
-      success: true,
-      message: "Analytics data fetched successfully",
-      data: report,
-    });
+    return ApiResponse.success(
+      res,
+      "Analytics data fetched successfully",
+      report,
+    );
   }
 }
-

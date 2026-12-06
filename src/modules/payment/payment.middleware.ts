@@ -1,29 +1,34 @@
 import type { Request, Response, NextFunction } from "express";
-import crypto from "crypto";
 import { configs } from "#configs/index.js";
 import { logger } from "#utils/logger.js";
+import { verifyHmacSignature } from "#utils/crypto.util.js";
 
-export const verifyPOESignature = (
+/**
+ * Checks the cryptographic signature to make sure incoming webhooks come from the real payment service.
+ */
+export const verifyPaymentWebhookSignature = (
   req: Request,
   res: Response,
   next: NextFunction,
 ): void | Response => {
-  logger.info("INCOMING POE WEBHOOK REQUEST");
+  logger.info("INCOMING WEBHOOK REQUEST");
   const signature = req.header("x-poe-webhook-signature");
 
   if (!signature) {
-    logger.warn("WEBHOOK REJECTED: Missing x-poe-webhook-signature header");
+    logger.warn("WEBHOOK REJECTED: Missing signature header");
     return res
       .status(401)
       .json({ success: false, message: "Missing signature" });
   }
 
-  const expectedSignature = crypto
-    .createHmac("sha256", configs.paymentService.Secret || "")
-    .update(JSON.stringify(req.body))
-    .digest("hex");
+  // NOTE: Verifies the HMAC hash in constant time to prevent timing attacks.
+  const isValid = verifyHmacSignature(
+    req.body,
+    configs.paymentService.Secret || "",
+    signature,
+  );
 
-  if (signature !== expectedSignature) {
+  if (!isValid) {
     logger.warn("WEBHOOK REJECTED: Invalid signature");
     return res.status(401).json({
       success: false,
@@ -33,4 +38,3 @@ export const verifyPOESignature = (
 
   next();
 };
-

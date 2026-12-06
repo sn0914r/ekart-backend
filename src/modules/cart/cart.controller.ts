@@ -1,4 +1,6 @@
 import { type Request, type Response } from "express";
+import { ApiResponse } from "#utils/apiResponse.util.js";
+import { getIdParam } from "#utils/param.util.js";
 import { CartService } from "./cart.service.js";
 
 export class CartController {
@@ -6,11 +8,7 @@ export class CartController {
     const { userId } = req.user!;
     const cart = await CartService.getUserCart(userId);
 
-    return res.status(200).json({
-      success: true,
-      data: cart,
-      message: "Cart fetched successfully",
-    });
+    return ApiResponse.success(res, "Cart fetched successfully", cart);
   }
 
   static async addProductToCart(
@@ -22,11 +20,7 @@ export class CartController {
 
     const cart = await CartService.addProductToCart(userId, productId, variant);
 
-    return res.status(200).json({
-      success: true,
-      data: cart,
-      message: "Item added to cart",
-    });
+    return ApiResponse.success(res, "Product added to cart successfully", cart);
   }
 
   static async increaseProductQuantity(
@@ -38,11 +32,7 @@ export class CartController {
 
     const cart = await CartService.increaseProductQuantity(userId, productId);
 
-    return res.status(200).json({
-      success: true,
-      data: cart,
-      message: "Quantity increased successfully",
-    });
+    return ApiResponse.success(res, "Quantity increased successfully", cart);
   }
 
   static async decreaseProductQuantity(
@@ -54,11 +44,7 @@ export class CartController {
 
     const cart = await CartService.decreaseProductQuantity(userId, productId);
 
-    return res.status(200).json({
-      success: true,
-      data: cart,
-      message: "Quantity decreased successfully",
-    });
+    return ApiResponse.success(res, "Quantity decreased successfully", cart);
   }
 
   static async removeProductFromCart(
@@ -66,15 +52,15 @@ export class CartController {
     res: Response,
   ): Promise<Response> {
     const { userId } = req.user!;
-    const productId = req.params.id as string;
+    const id = getIdParam(req);
 
-    const cart = await CartService.removeProductFromCart(userId, productId);
+    const cart = await CartService.removeProductFromCart(userId, id);
 
-    return res.status(200).json({
-      success: true,
-      data: cart,
-      message: "Item removed successfully",
-    });
+    return ApiResponse.success(
+      res,
+      "Product removed from cart successfully",
+      cart,
+    );
   }
 
   static async clearCart(req: Request, res: Response): Promise<Response> {
@@ -82,10 +68,6 @@ export class CartController {
 
     const cart = await CartService.clearUserCart(userId);
 
-    return res.status(200).json({
-      success: true,
-      data: cart,
-      message: "Cart cleared successfully",
-    });
+    return ApiResponse.success(res, "Cart cleared successfully", cart);
   }
 }

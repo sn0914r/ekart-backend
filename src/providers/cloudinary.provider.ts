@@ -4,9 +4,12 @@ import { nanoid } from "nanoid";
 import { logger } from "#utils/logger.js";
 import { ERROR_CODES } from "#constants/index.js";
 
+/**
+ * Handles image uploading to Cloudinary storage.
+ */
 export class CloudinaryProvider {
   /**
-   * INFO: Uploads multiple images to Cloudinary
+   * Uploads multiple image buffers to Cloudinary and returns their URLs.
    */
   static async uploadImages(files: Express.Multer.File[]): Promise<string[]> {
     if (!files || !Array.isArray(files) || files.length === 0) {

@@ -34,11 +34,11 @@ app.use(
 );
 
 app.use(morgan("dev"));
+app.use(productsRouter);
 app.use(authRouter);
 app.use(userRouter);
 app.use(orderRouter);
 app.use(paymentRouter);
-app.use(productsRouter);
 app.use(cartRouter);
 app.use(wishlistRouter);
 app.use(insightsRouter);

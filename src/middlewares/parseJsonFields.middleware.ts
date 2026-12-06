@@ -3,7 +3,7 @@ import { AppError } from "#errors/AppError.js";
 import { ERROR_CODES } from "#constants/errorCodes.js";
 
 /**
- * INFO: Parses the stringified JSON field from multipart/form-data
+ * Parses a JSON text string sent inside multipart form data into a real object.
  */
 export const parseJsonFields =
   (field: string) =>

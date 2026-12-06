@@ -6,33 +6,24 @@ import {
   SHIPPING_STATUS,
 } from "#constants/index.js";
 import { AppError } from "#errors/AppError.js";
-import OrderModel, { type IOrder } from "#db/models/order.model.js";
+import OrderModel from "#db/models/order.model.js";
 import ProductModel from "#db/models/product.model.js";
-
-export type OrderWithId = IOrder & { _id: Types.ObjectId | string };
-
-export interface UpdatePaymentInitiationParams {
-  paymentId: string;
-  gateway: string;
-  method?: string;
-  userId: string;
-  pushHistory?: boolean;
-}
-
-export interface UpdatePaymentStatusParams {
-  paymentStatus: string;
-  paymentId: string;
-  gateway: string;
-  method?: string;
-  userId: string;
-}
+import { type OrderWithId } from "#modules/order/order.types.js";
+import {
+  type UpdatePaymentInitiationParams,
+  type UpdatePaymentStatusParams,
+} from "./payment.types.js";
 
 export class PaymentRepository {
   static async findOrderById(
     orderId: string,
     userId: string | null = null,
   ): Promise<OrderWithId | null> {
-    const query: Record<string, any> = { _id: orderId };
+    const isOrderCode = orderId.toUpperCase().startsWith("EK-");
+    const query: Record<string, any> = isOrderCode
+      ? { orderId: orderId.toUpperCase() }
+      : { _id: orderId };
+
     if (userId) query.userId = userId;
     return await OrderModel.findOne(query).lean<OrderWithId | null>();
   }
@@ -101,9 +92,6 @@ export class PaymentRepository {
     ).lean<OrderWithId | null>();
   }
 
-  /**
-   * Deducts inventory and confirms order in a MongoDB transaction
-   */
   static async deductStockAndConfirmOrder(
     order: OrderWithId,
     {
@@ -114,6 +102,7 @@ export class PaymentRepository {
       userId,
     }: UpdatePaymentStatusParams,
   ): Promise<{ updatedProductIds: string[] }> {
+    // NOTE: Database transaction prevents overselling if multiple items check out simultaneously.
     const session = await mongoose.startSession();
     const updatedProductIds: string[] = [];
 
@@ -139,6 +128,7 @@ export class PaymentRepository {
           );
         }
 
+        // NOTE: Reduce inventory before confirming payment.
         targetProduct.stock -= item.quantity || 0;
         await targetProduct.save({ session });
         if (item.productId) {

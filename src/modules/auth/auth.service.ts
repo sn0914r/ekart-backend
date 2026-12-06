@@ -8,15 +8,27 @@ import { ERROR_CODES } from "#constants/index.js";
 import { redisClient } from "#clients/redis.js";
 import { emailQueue } from "#queues/email.queue.js";
 import { type IUser } from "#db/models/user.model.js";
+import { timingSafeCompare } from "#utils/crypto.util.js";
 import { AuthRepository } from "./auth.repository.js";
+import {
+  type AccessTokenPayload,
+  type RefreshTokenPayload,
+  type AuthTokensResult,
+  type RegisterResult,
+  type LoginResult,
+} from "./auth.types.js";
 
+const BCRYPT_SALT_ROUNDS = 10;
+const PASSWORD_RESET_EXPIRY_SECONDS = 900;
+
+/**
+ * Handles user login, registration, token refresh, and password reset.
+ */
 export class AuthService {
-  private static generateAccessToken(payload: {
-    userId: string | Types.ObjectId;
-    role: string;
-    name?: string;
-    email: string;
-  }): string {
+  /**
+   * Creates a short-lived access token for API requests.
+   */
+  private static generateAccessToken(payload: AccessTokenPayload): string {
     const options: SignOptions = {};
     if (configs.auth_jwt.accessTokenExpireTime) {
       options.expiresIn = configs.auth_jwt
@@ -25,29 +37,46 @@ export class AuthService {
     return jwt.sign(payload, configs.auth_jwt.accessSecret, options);
   }
 
-  private static generateRefreshToken(payload: {
-    sessionId: string | Types.ObjectId;
-    userId: string | Types.ObjectId;
-  }): string {
-    const options: SignOptions = {};
-    if (configs.auth_jwt.refreshTokenExpireTime) {
-      options.expiresIn = configs.auth_jwt
-        .refreshTokenExpireTime as SignOptions["expiresIn"];
-    }
-    return jwt.sign(payload, configs.auth_jwt.refreshSecret, options);
+  /**
+   * Creates a refresh token used to get new access tokens later.
+   */
+  private static generateRefreshToken(payload: RefreshTokenPayload): string {
+    const rawExpiry = configs.auth_jwt.refreshTokenExpireTime || "7d";
+    // NOTE: If unit is missing (e.g. "7"), treat as days ("7d") so token does not expire in milliseconds.
+    const expiresIn = /^\d+$/.test(rawExpiry) ? `${rawExpiry}d` : rawExpiry;
+
+    return jwt.sign(payload, configs.auth_jwt.refreshSecret, {
+      expiresIn: expiresIn as SignOptions["expiresIn"],
+    });
   }
 
+  /**
+   * Hashes the token so we never save raw tokens in the database.
+   */
   private static hashToken(token: string): string {
     return crypto.createHash("sha256").update(token).digest("hex");
   }
 
+  /**
+   * Compares two hashes safely so hackers cannot guess characters by measuring response time.
+   */
+  private static safeCompareTokenHashes(
+    computedHash: string,
+    storedHash: string,
+  ): boolean {
+    return timingSafeCompare(computedHash, storedHash);
+  }
+
+  /**
+   * Saves the refresh token in the database and returns both tokens.
+   */
   private static async createSessionAndTokens(
     user: IUser & { _id: Types.ObjectId },
-  ): Promise<{ accessToken: string; refreshToken: string }> {
-    const session = await AuthRepository.createRefreshTokenSession(user._id);
+  ): Promise<AuthTokensResult> {
+    const sessionId = AuthRepository.generateSessionId();
 
     const refreshToken = AuthService.generateRefreshToken({
-      sessionId: session._id,
+      sessionId,
       userId: user._id,
     });
 
@@ -65,7 +94,9 @@ export class AuthService {
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + expireDays);
 
-    await AuthRepository.updateRefreshTokenSession(session._id, {
+    await AuthRepository.createRefreshTokenSession({
+      _id: sessionId,
+      userId: user._id,
       hashedToken: hashedRefreshToken,
       expiresAt,
     });
@@ -73,15 +104,14 @@ export class AuthService {
     return { accessToken, refreshToken };
   }
 
+  /**
+   * Creates a new user, makes their login tokens, and sends a welcome email.
+   */
   static async registerUser(
     name: string,
     email: string,
     password: string,
-  ): Promise<{
-    accessToken: string;
-    refreshToken: string;
-    userId: Types.ObjectId;
-  }> {
+  ): Promise<RegisterResult> {
     const existingUser = await AuthRepository.findUserByEmail(email);
 
     if (existingUser) {
@@ -92,7 +122,7 @@ export class AuthService {
       );
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
 
     const newUser = await AuthRepository.createNewUser({
       name,
@@ -113,15 +143,13 @@ export class AuthService {
     return { accessToken, refreshToken, userId: newUser._id };
   }
 
+  /**
+   * Checks the user password and account status, then logs them in.
+   */
   static async loginUser(
     email: string,
     password: string,
-  ): Promise<{
-    accessToken: string;
-    refreshToken: string;
-    userId: Types.ObjectId;
-    name?: string;
-  }> {
+  ): Promise<LoginResult> {
     const user = await AuthRepository.findUserByEmail(email);
     if (!user) {
       throw new AppError("User not found", 404, ERROR_CODES.NOT_FOUND_ERROR);
@@ -151,9 +179,12 @@ export class AuthService {
     return { accessToken, refreshToken, userId: user._id, name: user.name };
   }
 
+  /**
+   * Checks the old refresh token and gives the user a fresh pair of tokens.
+   */
   static async refreshAccessToken(
     refreshTokenString: string,
-  ): Promise<{ accessToken: string; refreshToken: string }> {
+  ): Promise<AuthTokensResult> {
     if (!refreshTokenString) {
       throw new AppError(
         "Refresh token missing",
@@ -181,7 +212,9 @@ export class AuthService {
 
     const generatedHash = AuthService.hashToken(refreshTokenString);
 
-    if (generatedHash !== session.hashedToken) {
+    if (
+      !AuthService.safeCompareTokenHashes(generatedHash, session.hashedToken)
+    ) {
       throw new AppError(
         "Invalid refresh token",
         401,
@@ -220,6 +253,9 @@ export class AuthService {
     return { accessToken, refreshToken: newRefreshToken };
   }
 
+  /**
+   * Deletes the refresh token from the database when the user logs out.
+   */
   static async logoutUser(refreshTokenString?: string): Promise<void> {
     if (!refreshTokenString) return;
 
@@ -236,19 +272,29 @@ export class AuthService {
         await AuthRepository.deleteRefreshTokenSessionById(sessionId);
       }
     } catch {
-      // INFO: proceeds silently even if token is expired or invalid
+      // Ignore errors if the token is already expired or corrupted.
     }
   }
 
+  /**
+   * Creates a temporary reset link, saves it in Redis for 15 minutes, and emails it.
+   */
   static async forgotPassword(email: string): Promise<void> {
     const user = await AuthRepository.findUserByEmail(email);
+    /**
+     * NOTE: Return silently so attackers cannot guess which emails are registered.
+     */
     if (!user) return;
 
     const rawToken = crypto.randomBytes(32).toString("hex");
     const tokenHash = AuthService.hashToken(rawToken);
 
     const key = `password-reset-user:${tokenHash}`;
-    await redisClient.setex(key, 900, user._id.toString());
+    await redisClient.setex(
+      key,
+      PASSWORD_RESET_EXPIRY_SECONDS,
+      user._id.toString(),
+    );
 
     await emailQueue.add("password-reset-mail", {
       template: "password-reset",
@@ -262,6 +308,9 @@ export class AuthService {
     });
   }
 
+  /**
+   * Checks the reset token, saves the new password, and logs out old devices.
+   */
   static async resetPassword(
     token: string,
     newPassword: string,
@@ -287,8 +336,15 @@ export class AuthService {
       );
     }
 
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    await redisClient.del(key);
+
+    const hashedPassword = await bcrypt.hash(newPassword, BCRYPT_SALT_ROUNDS);
 
     await AuthRepository.updateUserPasswordById(userId, hashedPassword);
+
+    /**
+     * NOTE: Log out all old devices so stolen tokens cannot be used.
+     */
+    await AuthRepository.deleteAllSessionsByUserId(userId);
   }
 }

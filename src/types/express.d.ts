@@ -1,16 +1,15 @@
-import { Role } from "#constants/index.js";
-
-export interface AuthUser {
-  userId: string;
-  email: string;
-  role: Role;
-  [key: string]: any;
-}
+import { type Role } from "#constants/index.js";
 
 declare global {
   namespace Express {
     interface Request {
-      user?: AuthUser;
+      user?: {
+        userId: string;
+        email: string;
+        role: Role;
+        name?: string;
+        [key: string]: unknown;
+      };
     }
   }
 }

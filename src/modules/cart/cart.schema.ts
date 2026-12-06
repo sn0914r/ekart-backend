@@ -1,30 +1,30 @@
 import joi from "joi";
 
-export const CartItemProductIdSchema = joi.object({
-  productId: joi.string().hex().length(24).required().messages({
-    "string.length": "Product ID must be a 24-character hexadecimal ID",
-    "string.hex": "Product ID must be a valid hexadecimal string",
-    "any.required": "Product ID is required",
-  }),
+const objectIdSchema = (fieldName = "Product ID") =>
+  joi
+    .string()
+    .hex()
+    .length(24)
+    .required()
+    .messages({
+      "string.length": `${fieldName} must be a 24-character hexadecimal ID`,
+      "string.hex": `${fieldName} must be a valid hexadecimal string`,
+      "any.required": `${fieldName} is required`,
+    });
+
+export const cartItemProductIdSchema = joi.object({
+  productId: objectIdSchema("Product ID"),
 });
 
-export const AddToCartSchema = joi.object({
-  productId: joi.string().hex().length(24).required().messages({
-    "string.length": "Product ID must be a 24-character hexadecimal ID",
-    "string.hex": "Product ID must be a valid hexadecimal string",
-    "any.required": "Product ID is required",
-  }),
+export const addToCartSchema = joi.object({
+  productId: objectIdSchema("Product ID"),
   variant: joi
     .object({
-      size: joi.string().required(),
+      size: joi.string().trim().required(),
     })
     .required(),
 });
 
-export const RemoveCartItemParamSchema = joi.object({
-  id: joi.string().hex().length(24).required().messages({
-    "string.length": "Product ID must be a 24-character hexadecimal ID",
-    "string.hex": "Product ID must be a valid hexadecimal string",
-    "any.required": "Product ID is required",
-  }),
+export const removeCartItemParamSchema = joi.object({
+  id: objectIdSchema("Product ID"),
 });

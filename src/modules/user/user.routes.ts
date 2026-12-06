@@ -12,25 +12,23 @@ import {
 
 export const userRouter: Router = Router();
 
-// Customer Profile Routes
-userRouter.get(
-  ["/users/me", "/user/me"],
-  authenticate,
-  UserController.getMyProfile,
-);
+const validateUserId = validate(userIdParamSchema, "params");
+const adminReadOnly = requireRole([USER_ROLES.ADMIN, USER_ROLES.DEMO_ADMIN]);
+const adminWriteOnly = requireRole([USER_ROLES.ADMIN]);
+
+userRouter.get("/users/me", authenticate, UserController.getMyProfile);
 
 userRouter.patch(
-  ["/users/me", "/user/me"],
+  "/users/me",
   authenticate,
   validate(updateProfileSchema),
   UserController.updateMyProfile,
 );
 
-// Admin User Management Routes
 userRouter.get(
   "/admin/users",
   authenticate,
-  requireRole([USER_ROLES.ADMIN, USER_ROLES.DEMO_ADMIN]),
+  adminReadOnly,
   validate(adminUserQuerySchema, "query"),
   UserController.adminGetUsersList,
 );
@@ -38,16 +36,16 @@ userRouter.get(
 userRouter.get(
   "/admin/users/:id",
   authenticate,
-  requireRole([USER_ROLES.ADMIN, USER_ROLES.DEMO_ADMIN]),
-  validate(userIdParamSchema, "params"),
+  adminReadOnly,
+  validateUserId,
   UserController.adminGetUserOverview,
 );
 
 userRouter.patch(
   "/admin/users/:id",
   authenticate,
-  requireRole([USER_ROLES.ADMIN]),
-  validate(userIdParamSchema, "params"),
+  adminWriteOnly,
+  validateUserId,
   validate(adminUpdateUserSchema, "body"),
   UserController.adminUpdateUser,
 );

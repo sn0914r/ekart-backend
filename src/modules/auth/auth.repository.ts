@@ -2,9 +2,16 @@ import UserModel, { type IUser } from "#db/models/user.model.js";
 import RefreshTokenModel, {
   type IRefreshToken,
 } from "#db/models/refreshTokens.model.js";
-import { type Types } from "mongoose";
+import { Types } from "mongoose";
 
 export class AuthRepository {
+  /**
+   * Generates a new session ID for refresh tokens.
+   */
+  static generateSessionId(): Types.ObjectId {
+    return new Types.ObjectId();
+  }
+
   static async findUserByEmail(
     email: string,
   ): Promise<(IUser & { _id: Types.ObjectId }) | null> {
@@ -35,10 +42,13 @@ export class AuthRepository {
     ).lean();
   }
 
-  static async createRefreshTokenSession(
-    userId: string | Types.ObjectId,
-  ): Promise<IRefreshToken & { _id: Types.ObjectId }> {
-    const session = await RefreshTokenModel.create({ userId });
+  static async createRefreshTokenSession(sessionData: {
+    _id?: Types.ObjectId;
+    userId: string | Types.ObjectId;
+    hashedToken: string;
+    expiresAt: Date;
+  }): Promise<IRefreshToken & { _id: Types.ObjectId }> {
+    const session = await RefreshTokenModel.create(sessionData);
     return session.toObject();
   }
 
@@ -61,5 +71,12 @@ export class AuthRepository {
     sessionId: string | Types.ObjectId,
   ): Promise<(IRefreshToken & { _id: Types.ObjectId }) | null> {
     return await RefreshTokenModel.findByIdAndDelete(sessionId).lean();
+  }
+
+  static async deleteAllSessionsByUserId(
+    userId: string | Types.ObjectId,
+  ): Promise<number> {
+    const result = await RefreshTokenModel.deleteMany({ userId });
+    return result.deletedCount || 0;
   }
 }

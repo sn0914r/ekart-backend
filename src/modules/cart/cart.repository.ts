@@ -1,19 +1,20 @@
 import CartModel, {
-  type ICart,
   type ICartItem,
+  type ICartItemVariant,
 } from "#db/models/cart.model.js";
 import { type Types } from "mongoose";
+import { type CartWithId, type PopulatedCartDoc } from "./cart.types.js";
 
 export class CartRepository {
   static async findCartByUserId(
     userId: string | Types.ObjectId,
-  ): Promise<(ICart & { _id: Types.ObjectId }) | null> {
+  ): Promise<CartWithId | null> {
     return await CartModel.findOne({ userId }).lean();
   }
 
   static async findCartWithProductDetails(
     userId: string | Types.ObjectId,
-  ): Promise<any> {
+  ): Promise<PopulatedCartDoc | null> {
     return await CartModel.findOne({ userId }, { items: 1 })
       .populate("items.productId", "name images price stock attributes")
       .lean();
@@ -34,8 +35,8 @@ export class CartRepository {
   static async addProduct(
     userId: string | Types.ObjectId,
     productId: string | Types.ObjectId,
-    variant: any = {},
-  ): Promise<any> {
+    variant: ICartItemVariant = {},
+  ): Promise<CartWithId | null> {
     const existingItem = await CartRepository.findCartItem(userId, productId);
 
     if (existingItem) {
@@ -59,7 +60,7 @@ export class CartRepository {
   static async incrementProductQuantity(
     userId: string | Types.ObjectId,
     productId: string | Types.ObjectId,
-  ): Promise<any> {
+  ): Promise<CartWithId | null> {
     return await CartModel.findOneAndUpdate(
       { userId, "items.productId": productId },
       { $inc: { "items.$.quantity": 1 } },
@@ -70,18 +71,20 @@ export class CartRepository {
   static async decrementProductQuantity(
     userId: string | Types.ObjectId,
     productId: string | Types.ObjectId,
-  ): Promise<any> {
-    const cart: any = await CartModel.findOneAndUpdate(
+  ): Promise<CartWithId | null> {
+    const cart = await CartModel.findOneAndUpdate(
       { userId, "items.productId": productId },
       { $inc: { "items.$.quantity": -1 } },
       { returnDocument: "after" },
     ).lean();
 
-    // If quantity dropped to 0 or below, remove item from cart
     const updatedItem = cart?.items?.find(
-      (item: any) => item.productId.toString() === productId.toString(),
+      (item) => item.productId.toString() === productId.toString(),
     );
 
+    /**
+     * NOTE: If quantity drops to 0 or below, remove the item so the shopper does not see an empty row.
+     */
     if (updatedItem && updatedItem.quantity <= 0) {
       return await CartRepository.removeProduct(userId, productId);
     }
@@ -92,7 +95,7 @@ export class CartRepository {
   static async removeProduct(
     userId: string | Types.ObjectId,
     productId: string | Types.ObjectId,
-  ): Promise<any> {
+  ): Promise<CartWithId | null> {
     return await CartModel.findOneAndUpdate(
       { userId },
       { $pull: { items: { productId } } },
@@ -102,7 +105,7 @@ export class CartRepository {
 
   static async clearCartByUserId(
     userId: string | Types.ObjectId,
-  ): Promise<any> {
+  ): Promise<CartWithId | null> {
     return await CartModel.findOneAndUpdate(
       { userId },
       { $set: { items: [] } },
