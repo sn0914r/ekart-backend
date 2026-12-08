@@ -2,10 +2,12 @@
   "name": "ekart",
   "version": "1.0.0",
   "description": "",
-  "main": "src/server.js",
+  "main": "dist/src/server.js",
   "scripts": {
-    "dev": "nodemon src/server.js",
-    "start": "node src/server.js",
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/src/server.js",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
     "lint": "eslint ."
   },
   "keywords": [],
@@ -13,16 +15,46 @@
   "license": "ISC",
   "type": "module",
   "imports": {
-    "#modules/*": "./src/modules/*",
-    "#configs/*": "./src/configs/*",
-    "#middlewares/*": "./src/middlewares/*",
-    "#utils/*": "./src/utils/*",
-    "#clients/*": "./src/clients/*",
-    "#providers/*": "./src/providers/*",
-    "#constants/*": "./src/constants/*",
-    "#errors/*": "./src/errors/*",
-    "#queues/*": "./src/queues/*",
-    "#db/*": "./src/db/*"
+    "#modules/*": [
+      "./dist/src/modules/*",
+      "./src/modules/*"
+    ],
+    "#configs/*": [
+      "./dist/src/configs/*",
+      "./src/configs/*"
+    ],
+    "#middlewares/*": [
+      "./dist/src/middlewares/*",
+      "./src/middlewares/*"
+    ],
+    "#utils/*": [
+      "./dist/src/utils/*",
+      "./src/utils/*"
+    ],
+    "#clients/*": [
+      "./dist/src/clients/*",
+      "./src/clients/*"
+    ],
+    "#providers/*": [
+      "./dist/src/providers/*",
+      "./src/providers/*"
+    ],
+    "#constants/*": [
+      "./dist/src/constants/*",
+      "./src/constants/*"
+    ],
+    "#errors/*": [
+      "./dist/src/errors/*",
+      "./src/errors/*"
+    ],
+    "#queues/*": [
+      "./dist/src/queues/*",
+      "./src/queues/*"
+    ],
+    "#db/*": [
+      "./dist/src/db/*",
+      "./src/db/*"
+    ]
   },
   "dependencies": {
     "@scalar/express-api-reference": "^0.10.3",
@@ -45,8 +77,19 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.2",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/morgan": "^1.9.10",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^26.6.6",
     "eslint": "^9.39.2",
     "globals": "^17.0.0",
-    "nodemon": "^3.1.14"
+    "nodemon": "^3.1.14",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.73.0"
   }
 }

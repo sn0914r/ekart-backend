@@ -8,8 +8,13 @@ COPY . .
 EXPOSE 3000
 CMD ["npm", "run", "dev"]
 
+FROM base AS build
+RUN npm ci
+COPY . .
+RUN npm run build
+
 FROM base AS production
 RUN npm ci --omit=dev
-COPY . .
+COPY --from=build /app/dist ./dist
 EXPOSE 3000
-CMD ["node", "src/server.js"]
+CMD ["node", "dist/src/server.js"]

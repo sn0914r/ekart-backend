@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022"],
+    "outDir": "./dist",
+    "rootDir": "./",
+    "allowJs": false,
+    "checkJs": false,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "strict": true,
+    "noImplicitAny": true,
+    "skipLibCheck": true,
+    "paths": {
+      "#modules/*": ["./src/modules/*"],
+      "#configs/*": ["./src/configs/*"],
+      "#middlewares/*": ["./src/middlewares/*"],
+      "#utils/*": ["./src/utils/*"],
+      "#clients/*": ["./src/clients/*"],
+      "#providers/*": ["./src/providers/*"],
+      "#constants/*": ["./src/constants/*"],
+      "#errors/*": ["./src/errors/*"],
+      "#queues/*": ["./src/queues/*"],
+      "#db/*": ["./src/db/*"]
+    }
+  },
+  "include": ["src/**/*", "scripts/**/*"],
+  "exclude": ["node_modules", "dist"]
+}
