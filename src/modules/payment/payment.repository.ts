@@ -9,6 +9,7 @@ import { AppError } from "#errors/AppError.js";
 import OrderModel from "#db/models/order.model.js";
 import ProductModel from "#db/models/product.model.js";
 import { type OrderWithId } from "#modules/order/order.types.js";
+import { type ProductStockEntry } from "#modules/product/product.types.js";
 import {
   type UpdatePaymentInitiationParams,
   type UpdatePaymentStatusParams,
@@ -101,10 +102,10 @@ export class PaymentRepository {
       method,
       userId,
     }: UpdatePaymentStatusParams,
-  ): Promise<{ updatedProductIds: string[] }> {
+  ): Promise<{ updatedStocks: ProductStockEntry[] }> {
     // NOTE: Database transaction prevents overselling if multiple items check out simultaneously.
     const session = await mongoose.startSession();
-    const updatedProductIds: string[] = [];
+    const updatedStocks: ProductStockEntry[] = [];
 
     await session.withTransaction(async () => {
       for (const item of order.orderSnapshot) {
@@ -132,7 +133,10 @@ export class PaymentRepository {
         targetProduct.stock -= item.quantity || 0;
         await targetProduct.save({ session });
         if (item.productId) {
-          updatedProductIds.push(item.productId.toString());
+          updatedStocks.push({
+            productId: item.productId.toString(),
+            stock: targetProduct.stock,
+          });
         }
       }
 
@@ -171,6 +175,6 @@ export class PaymentRepository {
     });
 
     await session.endSession();
-    return { updatedProductIds };
+    return { updatedStocks };
   }
 }

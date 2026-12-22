@@ -22,6 +22,7 @@ import {
   type CreateOrderData,
   type CancelOrderWithStockRestorationParams,
 } from "./order.types.js";
+import { type ProductStockEntry } from "#modules/product/product.types.js";
 
 export class OrderRepository {
   private static buildFilter(
@@ -222,12 +223,15 @@ export class OrderRepository {
       isPaid = false,
       orderSnapshot,
     }: CancelOrderWithStockRestorationParams,
-  ): Promise<{ cancelledOrder: OrderWithId; updatedProductIds: string[] }> {
+  ): Promise<{
+    cancelledOrder: OrderWithId;
+    updatedStocks: ProductStockEntry[];
+  }> {
     /**
      * NOTE: Database transaction ensures order cancellation and stock return happen together.
      */
     const session = await mongoose.startSession();
-    const updatedProductIds: string[] = [];
+    const updatedStocks: ProductStockEntry[] = [];
 
     try {
       session.startTransaction();
@@ -287,15 +291,30 @@ export class OrderRepository {
         }));
 
         await ProductModel.bulkWrite(bulkOperations, { session });
-        orderSnapshot.forEach((item) => {
-          if (item.productId) {
-            updatedProductIds.push(item.productId.toString());
+
+        const restoredIds = orderSnapshot
+          .map((item) => item.productId)
+          .filter(Boolean);
+
+        if (restoredIds.length > 0) {
+          const products = await ProductModel.find(
+            { _id: { $in: restoredIds } },
+            { stock: 1 },
+          )
+            .session(session)
+            .lean();
+
+          for (const product of products) {
+            updatedStocks.push({
+              productId: product._id.toString(),
+              stock: product.stock ?? 0,
+            });
           }
-        });
+        }
       }
 
       await session.commitTransaction();
-      return { cancelledOrder: cancelledOrder!, updatedProductIds };
+      return { cancelledOrder: cancelledOrder!, updatedStocks };
     } catch (error) {
       await session.abortTransaction();
       throw error;

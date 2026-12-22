@@ -6,6 +6,7 @@ import { CloudinaryProvider } from "#providers/cloudinary.provider.js";
 import { buildPaginationMeta } from "#utils/pagination.util.js";
 import { logger } from "#utils/logger.js";
 import { ProductRepository } from "./product.repository.js";
+import { ProductStockCache } from "./product-stock.cache.js";
 import {
   type CreateProductInput,
   type ProductQueryOptions,
@@ -15,7 +16,7 @@ import { type IProduct } from "#db/models/product.model.js";
 
 export class ProductAdminService {
   /**
-   * Clears cached product listings, details, and color variants from Redis.
+   * Clears saved product lists, details, and colors from Redis.
    */
   private static async invalidateProductCaches(
     productId?: string,
@@ -48,7 +49,7 @@ export class ProductAdminService {
   }
 
   /**
-   * Returns paginated products including inactive items so admins can review catalog inventory.
+   * Gets all products for admins, including hidden ones.
    */
   static async adminGetProductsList(query: ProductQueryOptions): Promise<{
     products: any[];
@@ -76,7 +77,7 @@ export class ProductAdminService {
   }
 
   /**
-   * Gets raw product details by ID so administrators can edit them.
+   * Gets raw product details by ID so admins can edit them.
    */
   static async adminGetProductById(
     id: string | Types.ObjectId,
@@ -89,7 +90,7 @@ export class ProductAdminService {
   }
 
   /**
-   * Uploads product photos, saves the item to the database, and clears old catalog caches.
+   * Uploads photos, saves the new product, and clears old cache.
    */
   static async adminAddProduct(
     input: CreateProductInput,
@@ -106,11 +107,14 @@ export class ProductAdminService {
       product._id.toString(),
       product.name,
     );
+    await ProductStockCache.setMany([
+      { productId: product._id.toString(), stock: product.stock ?? 0 },
+    ]);
     return product;
   }
 
   /**
-   * Updates product fields and clears affected caches so storefront customers see new changes.
+   * Updates a product and refreshes the cache for shoppers.
    */
   static async adminUpdateProduct(
     id: string | Types.ObjectId,
@@ -131,8 +135,7 @@ export class ProductAdminService {
     }
 
     /**
-     * NOTE: If the product name changes, purge both the old
-     * and new color variant keys so storefront lookups stay accurate.
+     * NOTE: If the product name changes, clear both old and new color caches.
      */
     await ProductAdminService.invalidateProductCaches(
       id.toString(),
@@ -141,12 +144,18 @@ export class ProductAdminService {
         ? updates.name
         : undefined,
     );
+    await ProductStockCache.setMany([
+      {
+        productId: updatedProduct._id.toString(),
+        stock: updatedProduct.stock ?? 0,
+      },
+    ]);
 
     return updatedProduct;
   }
 
   /**
-   * Removes a product from the database and clears its cached views.
+   * Deletes a product and clears its old cache.
    */
   static async adminDeleteProduct(
     id: string | Types.ObjectId,
@@ -160,6 +169,7 @@ export class ProductAdminService {
       id.toString(),
       deletedProduct.name,
     );
+    await ProductStockCache.delete(id.toString());
     return deletedProduct;
   }
 }

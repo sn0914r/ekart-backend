@@ -2,7 +2,7 @@ import { nanoid } from "nanoid";
 import { AUDIT_ACTORS, ERROR_CODES, PAYMENT_STATUS } from "#constants/index.js";
 import { AppError } from "#errors/AppError.js";
 import { PaymentOrchestratorProvider } from "#providers/paymentOrchestrator.provider.js";
-import { redisClient } from "#clients/redis.js";
+import { ProductStockCache } from "#modules/product/product-stock.cache.js";
 import { emailQueue } from "#queues/email.queue.js";
 import { logger } from "#utils/logger.js";
 import { PaymentRepository } from "./payment.repository.js";
@@ -81,7 +81,7 @@ export class PaymentService {
     const orderPaymentStatus = PaymentMapper.toPaymentStatus(payload.status);
 
     if (payload.status === "success") {
-      const { updatedProductIds } =
+      const { updatedStocks } =
         await PaymentRepository.deductStockAndConfirmOrder(order, {
           paymentStatus: orderPaymentStatus,
           paymentId: payload.paymentId,
@@ -90,12 +90,10 @@ export class PaymentService {
           userId: AUDIT_ACTORS.SYSTEM,
         });
 
-      // NOTE: Clear cached products so updated stock numbers show immediately in store.
-      await Promise.all(
-        updatedProductIds.map((productId) =>
-          redisClient.del(`product:${productId}`).catch(() => {}),
-        ),
-      );
+      /**
+       * NOTE: Update stock in Redis only after the database transaction commits.
+       */
+      await ProductStockCache.setMany(updatedStocks);
 
       if (order.email) {
         emailQueue

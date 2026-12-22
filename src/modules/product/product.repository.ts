@@ -11,6 +11,7 @@ import { parseSort } from "#utils/sort.util.js";
 import {
   type ProductColorVariant,
   type ProductQueryOptions,
+  type ProductStockEntry,
   type ProductWithId,
 } from "./product.types.js";
 
@@ -206,5 +207,21 @@ export class ProductRepository {
         color: "$attributes.color",
       },
     ).lean()) as unknown as ProductColorVariant[];
+  }
+
+  static async findStocksByIds(
+    productIds: string[],
+  ): Promise<ProductStockEntry[]> {
+    if (productIds.length === 0) return [];
+
+    const docs = await ProductModel.find(
+      { _id: { $in: productIds } },
+      { stock: 1 },
+    ).lean();
+
+    return docs.map((doc) => ({
+      productId: doc._id.toString(),
+      stock: doc.stock ?? 0,
+    }));
   }
 }

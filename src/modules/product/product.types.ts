@@ -50,3 +50,8 @@ export interface ProductColorVariant {
   _id: Types.ObjectId | string;
   color: string;
 }
+
+export interface ProductStockEntry {
+  productId: string;
+  stock: number;
+}

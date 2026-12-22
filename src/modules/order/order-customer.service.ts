@@ -8,7 +8,7 @@ import {
 } from "#constants/index.js";
 import { AppError } from "#errors/AppError.js";
 import { emailQueue } from "#queues/email.queue.js";
-import { redisClient } from "#clients/redis.js";
+import { ProductStockCache } from "#modules/product/product-stock.cache.js";
 import { PaymentOrchestratorProvider } from "#providers/paymentOrchestrator.provider.js";
 import { logger } from "#utils/logger.js";
 import { OrderRepository } from "./order.repository.js";
@@ -118,7 +118,7 @@ export class OrderCustomerService {
       ? PAYMENT_STATUS.REFUNDED
       : PAYMENT_STATUS.CANCELLED;
 
-    const { cancelledOrder, updatedProductIds } =
+    const { cancelledOrder, updatedStocks } =
       await OrderRepository.cancelOrderWithStockRestoration(orderId, userId, {
         targetPaymentStatus,
         refundData,
@@ -126,13 +126,11 @@ export class OrderCustomerService {
         orderSnapshot: existingOrder.orderSnapshot,
       });
 
-    // NOTE: Clear cached products so store stock numbers update immediately.
-    if (isPaid && updatedProductIds.length > 0) {
-      await Promise.all(
-        updatedProductIds.map((id) =>
-          redisClient.del(`product:${id}`).catch(() => {}),
-        ),
-      );
+    /**
+     * NOTE: Update stock in Redis only after the database transaction commits.
+     */
+    if (isPaid && updatedStocks.length > 0) {
+      await ProductStockCache.setMany(updatedStocks);
     }
 
     // NOTE: Send cancellation email in the background without blocking the response.

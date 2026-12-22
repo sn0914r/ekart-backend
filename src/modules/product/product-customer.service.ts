@@ -9,6 +9,7 @@ import { AppError } from "#errors/AppError.js";
 import { buildPaginationMeta } from "#utils/pagination.util.js";
 import { logger } from "#utils/logger.js";
 import { ProductRepository } from "./product.repository.js";
+import { ProductStockCache } from "./product-stock.cache.js";
 import {
   type ActiveProductsResult,
   type ProductColorVariant,
@@ -19,9 +20,9 @@ import {
 
 export class ProductCustomerService {
   /**
-   * Reads saved data from Redis memory safely.
+   * Gets saved data from Redis.
    *
-   * NOTE: Returns null if Redis fails so the app can fetch directly from MongoDB.
+   * NOTE: Returns null if Redis fails so the app can read from MongoDB instead.
    */
   private static async getCache<T>(key: string): Promise<T | null> {
     try {
@@ -38,9 +39,9 @@ export class ProductCustomerService {
   }
 
   /**
-   * Saves data in Redis memory with an expiration time in seconds.
+   * Saves data in Redis with an expiry time in seconds.
    *
-   * NOTE: Logs a warning if Redis fails so errors do not crash the user's request.
+   * NOTE: Logs a warning if Redis fails so errors do not crash the user request.
    */
   private static async setCache(
     key: string,
@@ -76,7 +77,7 @@ export class ProductCustomerService {
   }
 
   /**
-   * Retrieves active storefront products with short-lived caching.
+   * Gets active store products from cache and adds the latest stock.
    */
   static async getActiveProducts(
     query: ProductQueryOptions,
@@ -84,7 +85,10 @@ export class ProductCustomerService {
     const key = this.buildQueryCacheKey(query);
     const cached = await this.getCache<ActiveProductsResult>(key);
     if (cached) {
-      return cached;
+      return {
+        ...cached,
+        products: await ProductStockCache.attachLiveStock(cached.products),
+      };
     }
 
     const { products, total, page, limit } =
@@ -100,7 +104,13 @@ export class ProductCustomerService {
       products,
     };
 
-    await this.setCache(key, 30, data);
+    await this.setCache(key, 3600, data);
+    await ProductStockCache.setMany(
+      products.map((product) => ({
+        productId: product._id.toString(),
+        stock: product.stock ?? 0,
+      })),
+    );
     return data;
   }
 
@@ -113,7 +123,8 @@ export class ProductCustomerService {
     const key = `product:${id}`;
     const cached = await this.getCache<ProductWithId>(key);
     if (cached) {
-      return cached;
+      const [withLiveStock] = await ProductStockCache.attachLiveStock([cached]);
+      return withLiveStock;
     }
 
     const product = await ProductRepository.findProductById(id, {
@@ -126,6 +137,9 @@ export class ProductCustomerService {
     }
 
     await this.setCache(key, 3600, product);
+    await ProductStockCache.setMany([
+      { productId: product._id.toString(), stock: product.stock ?? 0 },
+    ]);
     return product;
   }
 
